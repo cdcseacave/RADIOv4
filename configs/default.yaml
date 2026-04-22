@@ -1,0 +1,16 @@
+# Default RADIOv4 runtime config. Scripts currently use argparse; this file is
+# a reference for what knobs exist and will become the hydra config root if we
+# promote to hydra later (mirroring sam3/train/configs/).
+model:
+  size: so400m                  # so400m | huge
+  hf_repo: nvidia/C-RADIOv4-SO400M
+  device: cuda
+  dtype: float32                # float32 | float16 | bfloat16
+
+inference:
+  resolution: null              # null → use model.preferred_resolution
+  batch_size: 1
+
+paths:
+  outputs_dir: outputs
+  hf_cache: ~/.cache/huggingface
