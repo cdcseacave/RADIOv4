@@ -10,6 +10,10 @@ Feature-extraction pipeline around NVIDIA **C-RADIOv4** vision foundation models
 conda activate sam3
 pip install -e .
 
+# Fetch the three pinned upstream repos into third_party/ (NVlabs/RADIO,
+# NVlabs/FeatSharp, mranzinger/sam3-radio). Required for phases 1, 2, 4.
+bash scripts/setup_third_party.sh
+
 # Pre-warm the HF cache (~1.7 GB for SO400M)
 python scripts/download_model.py --size so400m
 
@@ -60,15 +64,30 @@ The package mirrors the `sam3/` package layout so shared helpers can be
 imported across both pipelines, e.g. `from sam3.model.io_utils import ...` for
 video frame loading.
 
+## Phase scripts
+
+All four write to subfolders of `$OUT_ROOT` (default `~/virginia/datasets/tnt/training/Truck/Rv4output`).
+
+```bash
+# Phase 1: adaptor heads — siglip2-g, dino_v3_7b, sam3
+python scripts/phase1_adaptors.py --stride 25
+
+# Phase 2: SAM3 native vs SAM3-with-RADIO-encoder (text prompt)
+python scripts/phase2_sam3_radio.py --stride 25 --text-prompt truck
+
+# Phase 3: the adaptor task driven by hydra
+python scripts/run_hydra.py                              # defaults
+python scripts/run_hydra.py model=radio_huge data.stride=10
+
+# Phase 4: training-free FeatSharp tile upsampling (2×, 3×)
+python scripts/phase4_featsharp.py --stride 25
+```
+
 ## Licensing
 
 - Model weights (`nvidia/C-RADIOv4-*`): **NVIDIA Open Model License** (commercial-permissive).
-- Pipeline code in this repo: MIT (see `pyproject.toml`).
+- Pipeline code in this repo: MIT.
 - SAM3 weights (separate package): **Meta license** — distinct terms.
-
-## Next phases (not yet wired)
-
-- Adaptor heads (`siglip2-g`, `dino_v3`, `sam3`) via `torch.hub.load('NVlabs/RADIO', 'radio_model', adaptor_names=[...])`.
-- Replacing the SAM3 vision encoder with C-RADIOv4 — reference impl at
-  `github.com/mranzinger/sam3-radio/blob/main/demo_sam3_radio.py`.
-- Hydra configs promoted from `configs/default.yaml`.
+- Vendored upstreams under `third_party/` keep their own licenses (NVIDIA Source Code
+  License for NVlabs/RADIO and NVlabs/FeatSharp; Apache for mranzinger/sam3-radio
+  per its LICENSE file). Review before redistribution.

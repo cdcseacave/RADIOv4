@@ -9,6 +9,7 @@ dist/
 .ipynb_checkpoints/
 outputs/
 checkpoints/
+third_party/
 *.pt
 *.pth
 *.safetensors

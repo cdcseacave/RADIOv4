@@ -1,0 +1,7 @@
+size: so400m
+adaptors:
+  - siglip2-g
+  - dino_v3_7b
+  - sam3
+dtype: bfloat16
+resolution: 512

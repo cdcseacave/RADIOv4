@@ -1,0 +1,15 @@
+defaults:
+  - model: radio_so400m
+  - data: truck
+  - task: adaptors
+  - viz: grid
+  - _self_
+
+device: cuda
+# Top-level override knobs; task/data groups reference these via interpolation.
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: ${oc.env:HOME}/.cache/radiov4/hydra/${now:%Y-%m-%d_%H-%M-%S}
+  output_subdir: null

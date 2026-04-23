@@ -1,0 +1,2 @@
+name: adaptors
+out_dir: ${oc.env:HOME}/virginia/datasets/tnt/training/Truck/Rv4output/03_hydra
