@@ -225,33 +225,86 @@ instance_labels = connected_components(k-NN graph of xyz, semantic_mask)
   install SigLIP2-g, run the pipeline on frame 126). If that localizes
   "truck" on the truck, commit to stage B.
 
-## Recommended immediate next step
+## Recommended immediate next step — DONE
 
-Implement stage A (2D validation) as a short script
-`scripts/segment_2d_langsplat_style.py`:
+Stage A (2D validation) shipped as `scripts/segment_2d_langsplat.py` —
+results in `docs/design/langsplat-2d-implementation-plan.md` (success).
+Stage B (3D lift) shipped as `scripts/segment_3d_langsplat.py` — results
+below.
+
+## Runtime/memory budget — measured (Truck scene, A100, 26 of 251 views)
+
+- SAM-ViT-H AutomaticMaskGenerator at 32×32 grid: **~10 s per view** on A100 (slower than estimated; image is 1957×1091 native and pre-resize).
+- SigLIP2-g on batched mask crops: **~1 s per view** (100+ masks batched through a single forward).
+- Per-view cache (mask_id_map + mask_embs) write: ~1 s.
+- **Total Stage A: ~12 s × 26 views ≈ 5 min.**
+- Stage B aggregation across COLMAP tracks (128k sparse points, 26 views, ~5 elements per track on average): **~8 s**, vectorized numpy.
+- Stage C per query: SigLIP text encode (~100 ms) + 62k × 1536 cosine sim (instant) + PLY write (~1 s). **Interactive after the one-time Stage A cost.**
+- Storage: per-view cache is ~4 MB (mask_id_map uint16) + ~0.3 MB (mask_embs fp16) ≈ **~120 MB for 26 views**. Per-point emb array: 62k × 1536 × 4 B = **~380 MB fp32** in memory; not stored to disk in this version.
+
+## Results — 3D validation passed
+
+Script: `scripts/segment_3d_langsplat.py`. Run:
 
 ```
-python scripts/segment_2d_langsplat_style.py \
-    --image  ~/virginia/datasets/tnt/training/Truck/images/000126.jpg \
-    --query  truck \
-    --sam-checkpoint  ~/cache/sam/sam_vit_h_4b8939.pth \
-    --out    ~/virginia/datasets/tnt/training/Truck/Rv4output/07_langsplat_2d/000126_truck.png
+python scripts/segment_3d_langsplat.py \
+    --colmap-dir  ~/virginia/datasets/tnt/training/Truck/sparse/0 \
+    --images-dir  ~/virginia/datasets/tnt/training/Truck/images \
+    --query       truck \
+    --view-stride 10 \
+    --out-dir     ~/virginia/datasets/tnt/training/Truck/Rv4output/09_langsplat_3d \
+    --viz-view    000126.jpg
 ```
 
-4-panel output: original, SAM-mask rainbow, per-level relevancy
-heatmap (max over hierarchy), thresholded instance mask. If "truck"
-localizes correctly here, ship the 3D version; if not, we've learned
-something independent of RADIO / our 2D test (would suggest even pooled
-SigLIP on SAM crops doesn't cleanly resolve the scene, which would be
-surprising but useful).
+Outputs (at the --out-dir): `<query>__heatmap.ply` (full point cloud
+colored by sim), `<query>__mask.ply` (positives in red, rest dimmed
+RGB), `<query>__proj_<stem>.png` (3-panel projection back to the viz
+view for immediate visual check), `<query>__stats.json`.
 
-## Runtime/memory budget estimate (Truck scene, A100)
+### Numbers (26 views, 62 060 / 128 357 sparse points covered)
 
-- Stage A, one view: ~30 masks × 20 ms SigLIP2-g crop forward = **~1 s per view**. 251 views ≈ 4 min total.
-- SAM AutomaticMaskGenerator at 32×32 grid: ~2 s per view = **~8 min total**.
-- Stage B: 1.6 M points × 251 views × average-visible-subset ≈ 50–100 M projection tests. Vectorized numpy in a few minutes.
-- Per-query stage C: 1.6 M × 1536 dot products = tens of ms on GPU. **Interactive**.
-- Storage: ~5 GB on disk for one hierarchy, ~14 GB for three hierarchies, fp16. Acceptable.
+| query | sim range | p90 | p99 | positives |
+|---|---|---|---|---|
+| truck | [−0.022, +0.138] | +0.108 | +0.131 | 5 993 |
+| tree  | [−0.015, +0.148] | +0.118 | +0.137 | 6 194 |
+| concrete | [+0.004, +0.141] | +0.092 | +0.114 | 6 191 |
+
+### Visual evidence (see `*_proj_000126.png`)
+
+- **truck**: red positives cluster on BOTH the foreground cart AND the
+  white truck visible through the trees in the background — exactly the
+  globally-consistent 3D behavior we want.
+- **tree**: red positives cluster at the top of the frame on the foliage.
+  Cart/ground are dark. Correct.
+- **concrete**: red positives cluster on the ground plane. Cart/foliage
+  are dark. Correct.
+
+The per-query "positive" count is ~10% of covered points by default
+(`--percentile 90`), matching the design.
+
+## Scaling up / next steps
+
+Post-validation work, in rough priority:
+
+1. **Denser view sampling.** Stride 10 covered 48% of sparse points; stride
+   4 or 5 should push this above 80%. Same Stage-A cost per extra view
+   (~12 s).
+2. **Dense.ply lift.** Replace COLMAP sparse (128k) with `dense.ply`
+   (1.6M) points. No tracks there, so use the per-vertex `view_indices`
+   + `view_weights` stored in `dense.ply` (the MVS pipeline recorded
+   them during reconstruction). Project each dense point to the views
+   it was reconstructed from, read `mask_id_map[v, u]`, accumulate.
+3. **Mask hierarchy (subpart/part/whole).** LangSplat stores 3
+   features per point. Our current Stage A uses SAM's default
+   AutomaticMaskGenerator which returns a flat list; the 3-hierarchy
+   version uses `SamPredictor` with `multimask_output=True` at each
+   point prompt. Add if single-hierarchy misses fine structure.
+4. **LERF-style relevancy score** with canonical distractors
+   (`object`, `things`, `stuff`, `texture`) instead of plain cosine sim,
+   once we have real use cases where prompt sensitivity matters.
+5. **k-NN graph connected components in 3D** for instance separation.
+   Currently we output one positive/negative mask — extend to per-point
+   instance IDs via DBSCAN or connected components on a radius graph.
 
 ## What to build / what to reuse
 

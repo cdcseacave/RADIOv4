@@ -132,6 +132,32 @@ per-point SigLIP-cosine segmenter" or similar, point them at these docs
 and redirect to the LangSplat path or to SAM3 multi-view (Approach B in
 `3d-open-vocab-segmentation.md`).
 
+**LangSplat-adapted 3D pipeline — SUCCESS end-to-end.**
+`scripts/segment_3d_langsplat.py` lifts the 2D per-mask pooled
+features to the COLMAP sparse point cloud via visibility tracks. On
+the Truck scene with 26 views (stride 10), queries
+`{truck, tree, concrete}` all produce spatially-coherent 3D
+segmentations that project back to the correct regions in test views
+— e.g. "truck" hits both the foreground cart AND the background white
+truck in frame 126 (globally-consistent 3D, not per-view), "tree"
+clusters on foliage, "concrete" clusters on the ground plane.
+Produces `<query>__heatmap.ply` (full cloud colored by sim),
+`<query>__mask.ply` (positives in red), `<query>__proj_<view>.png`
+(3-panel projection viz), and `<query>__stats.json`. Per-view Stage-A
+features cached under `<out-dir>/views/<stem>.pt`. Re-running with a
+new text query is seconds. Stage A wall clock: ~12 s × views on
+A100-40GB (SAM-ViT-H dominates). Results + next-steps in
+`docs/design/langsplat-adaptation-brainstorm.md` (Results section).
+See `docs/design/langsplat-2d-implementation-plan.md` for the 2D
+primitive's validation that preceded this.
+
+Pycolmap API gotchas discovered during this work (preserve for future
+sessions): `image.cam_from_world()` is a METHOD returning a `Rigid3d`
+whose `.matrix()` is also a method → `(3, 4)` ndarray. `Camera.img_from_cam`
+takes `(N, 3)` 3D camera-space points and handles distortion internally —
+do NOT pre-normalize. `Point2D.x`/`.y` are methods; use `.xy` array.
+See the `_project_viz` helper in `scripts/segment_3d_langsplat.py`.
+
 **LangSplat-adapted 2D validation — SUCCESS.**
 `scripts/segment_2d_langsplat.py` implements the LangSplat recipe
 adapted to SigLIP2-g: SAM-ViT-H AutomaticMaskGenerator → mask bbox
