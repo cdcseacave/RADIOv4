@@ -132,6 +132,47 @@ per-point SigLIP-cosine segmenter" or similar, point them at these docs
 and redirect to the LangSplat path or to SAM3 multi-view (Approach B in
 `3d-open-vocab-segmentation.md`).
 
+**LangSplat-adapted 2D validation — SUCCESS.**
+`scripts/segment_2d_langsplat.py` implements the LangSplat recipe
+adapted to SigLIP2-g: SAM-ViT-H AutomaticMaskGenerator → mask bbox
+crops with non-mask pixels zeroed → batched SigLIP2 `vision_model.
+pooler_output` per mask → per-pixel assignment (smallest containing
+mask wins) → SigLIP2 `text_model.pooler_output` for the query →
+cosine sim → threshold + connected components. Key trick: the only
+features used for text alignment are the POOLED SigLIP2 image
+embedding, which is contrastively aligned to text by training.
+Per-patch tokens are never dotted against text. Validated on Truck
+frames 000126 and 000176 with queries `{truck, tree, concrete}` —
+`in_box_mean("truck")` > `out_box_mean("truck")` on both frames,
+heatmaps localize queries correctly (cart for "truck", foliage for
+"tree", paved ground for "concrete"). Sim range ±0.14 (vs ±0.05 for
+failed per-patch approaches). Composites at
+`~/virginia/.../Rv4output/08_langsplat_2d/`. This is now the
+recommended 3D primitive — see
+`docs/design/langsplat-2d-implementation-plan.md` (Results section)
+and `docs/design/langsplat-adaptation-brainstorm.md` (Stage B for the
+3D lift). SAM-ViT-H checkpoint is cached at
+`~/.cache/sam/hfcache/` via `ybelkada/segment-anything` HF mirror
+(since dl.fbaipublicfiles.com is blocked here).
+
+**SCLIP empirical check is done — it does not work on SigLIP2.**
+`scripts/sclip_check_siglip2.py` implements the MaskCLIP/SCLIP
+training-free last-layer Q@Q^T trick directly on
+`google/siglip2-giant-opt-patch16-384`. On Truck frames 126 and 176
+with queries truck/tree/concrete, the SCLIP-modified per-patch cosine
+heatmap has the **wrong sign** just like vanilla SigLIP2 —
+truck-region patches still score BELOW background on the `"truck"`
+query (in-box mean −0.020 vs out-box −0.011 at SCLIP on frame 126;
+composites saved at
+`~/virginia/.../Rv4output/07_sclip_check/`). The likely reason is
+that SigLIP2 uses attention pooling, not a CLS token; SCLIP's trick
+(proxy patch→CLS) has no clean analogue. **Do not propose Path 1 or
+Path 2 from `docs/design/per-patch-text-alignment.md` without new
+evidence** — both rely on SigLIP2's per-patch features behaving
+text-alignably after surgery, and empirically they don't. Kept the
+check script as a diagnostic for future "try-this-attention-variant"
+experiments.
+
 Note: `radiov4.model.adaptors.apply_adaptor` — the generic
 trunk-bypass helper extracted during the failed experiment — was kept.
 It's used by `segment_from_features.apply_sam3_adaptor` and will be

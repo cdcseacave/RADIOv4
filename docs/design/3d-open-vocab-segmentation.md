@@ -7,8 +7,20 @@
 > similarity between per-point siglip2-g embeddings and a SigLIP text
 > embedding does not discriminate between queries in any spatial pattern
 > — the same pixels are selected regardless of prompt. **Approach A is
-> ruled out.** Approach B (multi-view SAM3 + mask fusion) is now the
-> recommended path; Approach A below is kept for historical context.
+> ruled out.** SCLIP-style surgery on SigLIP2 was also empirically tested
+> and didn't rescue it (`per-patch-text-alignment.md` § empirical check).
+>
+> **Current recommendation: LangSplat-adapted Approach D** —
+> SAM-ViT-H defines mask crops per view, pooled SigLIP2 image embedding
+> per mask (text-aligned by construction, unlike per-patch). 2D version
+> validated in `langsplat-2d-implementation-plan.md` (Results section);
+> `scripts/segment_2d_langsplat.py` produces correct heatmaps for
+> `truck/tree/concrete` on the Truck scene. 3D lift via
+> `langsplat-adaptation-brainstorm.md` Stage B.
+>
+> Approach B (multi-view SAM3 + mask fusion) remains a viable alternative
+> when per-query performance matters more than per-scene caching.
+> Approach A below is kept for historical context.
 
 ## Context
 

@@ -150,36 +150,74 @@ demands it.
 
 ## Cheapest empirical check before committing to Path 2
 
-If you want to confirm that SCLIP-style surgery on SigLIP2-g would
-actually solve the per-patch problem *before* investing in training a
-new adaptor, run this ~100-line experiment:
+Implemented and run — see `scripts/sclip_check_siglip2.py`. Loads
+`google/siglip2-giant-opt-patch16-384` in eager attention, monkey-patches
+the last `SiglipAttention.forward` to use `Q @ Qᵀ`, and compares vanilla
+vs SCLIP per-patch cosine heatmaps on the same image + text query.
 
-```python
-import torch, torch.nn.functional as F
-from transformers import AutoModel, AutoProcessor
+### Result — SCLIP does **not** rescue SigLIP2-g per-patch alignment
 
-m = AutoModel.from_pretrained("google/siglip2-giant-opt-patch16-384").cuda().eval()
-proc = AutoProcessor.from_pretrained("google/siglip2-giant-opt-patch16-384")
+Tested on Truck frames 000126 and 000176 with queries
+`{truck, tree, concrete}`. Numeric evidence for the "truck" query (mean
+cosine similarity in an approximate truck-bounding-box vs outside it):
 
-# SCLIP modification: replace last vision-encoder attention with Q @ Q.T
-last = m.vision_model.encoder.layers[-1].self_attn
-_orig_forward = last.forward
-def sclip_forward(hidden_states, attention_mask=None, output_attentions=False):
-    B, N, C = hidden_states.shape
-    q = last.q_proj(hidden_states).view(B, N, last.num_heads, -1).transpose(1, 2)
-    v = last.v_proj(hidden_states).view(B, N, last.num_heads, -1).transpose(1, 2)
-    attn = torch.softmax(q @ q.transpose(-2, -1) / (q.shape[-1] ** 0.5), dim=-1)
-    out = (attn @ v).transpose(1, 2).reshape(B, N, -1)
-    return last.out_proj(out), (attn if output_attentions else None)
-last.forward = sclip_forward
+| frame | mode | sim range | in-box mean | out-box mean | in > out? |
+|---|---|---|---|---|---|
+| 000126 | vanilla SigLIP2 | [−0.055, +0.055] | −0.008 | +0.000 | **no** |
+| 000126 | + SCLIP last-layer | [−0.061, +0.037] | −0.020 | −0.011 | **no** |
+| 000176 | vanilla SigLIP2 | [−0.048, +0.068] | −0.003 | +0.001 | **no** |
+| 000176 | + SCLIP last-layer | [−0.061, +0.047] | −0.015 | −0.011 | **no** |
 
-# Run on one Truck frame, compute per-patch cosine sim against "truck" text embedding,
-# check that the peak lands on the truck.
-```
+Visual: the cart region is cool-colored (low similarity) and foliage is
+warm-colored (high similarity) on the `"truck"` query, in both vanilla
+and SCLIP. SCLIP does produce slightly smoother/more-coherent heatmap
+patterns — the spatial structure is visibly different — but the sign is
+still wrong. `tree` and `concrete` queries are also spatially diffuse
+and don't peak where they should.
 
-If the heatmap localizes correctly on the Truck scene, Path 2 is worth
-building. If it still doesn't localize, even the modified SigLIP2-g
-features are too weak and we stay on Path 4 permanently.
+Composites saved at
+`~/virginia/datasets/tnt/training/Truck/Rv4output/07_sclip_check/`
+(kept as reference evidence alongside `*_stats.json` for each frame).
+
+### Why SCLIP likely fails on SigLIP2
+
+SCLIP was designed and tested on OpenCLIP-style ViTs that use a `[CLS]`
+token as the image representation. The Q@Qᵀ trick essentially forces
+each patch's output to look like what the `[CLS]` token would see — a
+per-patch proxy for the global image embedding. SigLIP2 is
+architecturally different: its final image representation comes from an
+**attention-pooling head** applied on top of the per-patch outputs, not
+from a designated CLS token. The SCLIP proxy doesn't have a clean
+analogue — replacing one attention block's softmax map doesn't substitute
+for the pooling head's learned attention weights.
+
+### Decision update
+
+**Path 2 (re-distilling a RADIO dense-text adaptor against SCLIP-modified
+SigLIP2-g features) is no longer recommended.** If the offline SigLIP2 +
+SCLIP baseline doesn't localize queries, distillation onto RADIO won't
+improve it — distillation targets cannot outperform the teacher. The
+same argument rules out **Path 1** (SigLIP2 + SCLIP live).
+
+The viable paths are:
+
+- **Path 3 (teacher swap)** — use a model already trained for
+  per-pixel dense text alignment (OpenSeg, LSeg, MaskCLIP+, CLIPSeg).
+  Adds a new dependency but avoids the whole per-patch-CLIP problem by
+  picking a teacher that solved it during its own training.
+- **Path 4 (SAM3 multi-view)** — `segment_from_features.py` already
+  works end-to-end in 2D; lift via Approach B from
+  `3d-open-vocab-segmentation.md`.
+- **LangSplat-style per-mask pooled features** (see
+  `langsplat-adaptation-brainstorm.md`) — SAM defines mask crops,
+  SigLIP2's image encoder runs on each crop producing *pooled*
+  text-aligned embeddings (the trick: we never use per-patch features,
+  only per-mask pooled ones). **Current recommendation.**
+
+`scripts/sclip_check_siglip2.py` is kept as a diagnostic template in
+case we want to test a different attention recipe (k=k, random-valued
+attention, multi-layer SCLIP, etc.) on SigLIP2 or another backbone in
+the future.
 
 ## Relation to the 2D feasibility test and the 3D plan
 
