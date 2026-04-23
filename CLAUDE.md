@@ -105,6 +105,39 @@ SAM3's text encoder has scene-specific priors that aren't intuitive:
 When a query returns 0 objects at the 0.3 threshold, check raw scores via the
 probe pattern in the pre-turn investigations before assuming a bug.
 
+### SigLIP2-g per-patch features are NOT text-aligned
+A 2D feasibility test (now removed; findings preserved in
+`docs/design/2d-siglip-similarity-findings.md`) conclusively showed that
+cosine similarity between the siglip2-g adaptor's per-patch output and a
+SigLIP-text-encoded query **does not discriminate between queries**. The
+same top-5% mask came back for `"truck"`, `"tree"`, `"concrete"` on the
+same frame; truck-region patches scored **below** background on the
+`"truck"` query. Prompt ensembling, z-score whitening, softmax-over-vocab
+and raw (unnormalized) dot products all failed. Root cause is the
+MaskCLIP/SCLIP problem: SigLIP's contrastive loss aligns *pooled* image
+embeddings to text, not per-patch tokens — see
+`docs/design/per-patch-text-alignment.md` for what fixing that would take
+(SCLIP-style surgery on SigLIP2's vision encoder, or re-distilling a new
+dense-text RADIO adaptor).
+
+**Recommended forward path: LangSplat-style per-mask pooled features.**
+LangSplat (Qin et al., CVPR 2024) sidesteps the per-patch problem by
+using SAM to decompose each view into hierarchical masks and taking the
+*pooled* CLIP embedding of each mask crop — pooled CLIP *is*
+text-aligned by construction. See
+`docs/design/langsplat-adaptation-brainstorm.md` for the adapted pipeline
+(SAM-ViT-H + SigLIP2-g on crops, aggregate to 3D points, cosine-sim
+queries in milliseconds). If a future session proposes "train a
+per-point SigLIP-cosine segmenter" or similar, point them at these docs
+and redirect to the LangSplat path or to SAM3 multi-view (Approach B in
+`3d-open-vocab-segmentation.md`).
+
+Note: `radiov4.model.adaptors.apply_adaptor` — the generic
+trunk-bypass helper extracted during the failed experiment — was kept.
+It's used by `segment_from_features.apply_sam3_adaptor` and will be
+used again for the LangSplat adaptation (to read the siglip2-g adaptor's
+`.summary` instead of `.features`, which is the pooled/text-aligned output).
+
 ## Conventions
 
 - Scripts live in `scripts/`, package code in `radiov4/`, configs in

@@ -9,10 +9,12 @@ first checkpoint fetch.
 from __future__ import annotations
 
 import sys
+import types
 from pathlib import Path
 from typing import Iterable
 
 import torch
+from einops import rearrange
 
 C_RADIOV4_VERSIONS: dict[str, str] = {
     "so400m": "c-radio_v4-so400m",
@@ -64,3 +66,67 @@ def build_radio(
         skip_validation=True,
     )
     return model.eval().to(device)
+
+
+def apply_adaptor(
+    radio_model,
+    cached_tokens: torch.Tensor,
+    input_hw: tuple[int, int],
+    adaptor_name: str,
+    device: str | torch.device = "cuda",
+    return_fmt: str = "NCHW",
+) -> torch.Tensor:
+    """Run RADIO with its ViT trunk bypassed — only the named adaptor MLP runs.
+
+    Monkey-patches ``radio_model.model.forward_features`` to return the cached
+    backbone tokens, then calls the full forward so ``_extract_final`` applies
+    the feature normalizer and the adaptor. The trunk is NOT invoked.
+
+    Args:
+        radio_model: model loaded with `build_radio(adaptors=[<adaptor_name>, ...])`.
+        cached_tokens: shape (1, T, D_backbone), the raw trunk output from
+            `extract_radio_features.py`.
+        input_hw: (H, W) of the image that produced the tokens. Only the shape
+            matters — the values are discarded because the trunk is bypassed.
+        adaptor_name: key into `radio_model.adaptors`. Must be present on the model.
+        return_fmt: 'NCHW' (default) -> (1, D_adaptor, H/patch, W/patch);
+                    'NLC'           -> (1, T, D_adaptor) untouched.
+
+    Returns:
+        Adaptor features (contiguous) in the requested layout.
+    """
+    if adaptor_name not in radio_model.adaptors:
+        raise KeyError(
+            f"RADIO model has no {adaptor_name!r} adaptor; loaded adaptors are "
+            f"{list(radio_model.adaptors)}. Pass adaptors=[{adaptor_name!r}] to build_radio()."
+        )
+    cached_tokens = cached_tokens.to(device=device)
+
+    orig_forward_features = radio_model.model.forward_features
+    param_dtype = next(radio_model.model.parameters()).dtype
+
+    def patched(self, x):  # noqa: ARG001
+        return cached_tokens.to(dtype=param_dtype)
+
+    radio_model.model.forward_features = types.MethodType(patched, radio_model.model)
+
+    try:
+        h, w = input_hw
+        # Dummy image with correct spatial shape — `_extract_final` reads x.shape
+        # for grid math and passes x as AdaptorInput.images. Pixel values are
+        # unused by GenericAdaptor when upsample_factor=1.
+        dummy = torch.zeros(1, 3, h, w, device=device, dtype=torch.float32)
+        with torch.inference_mode(), torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+            out = radio_model(dummy)
+    finally:
+        radio_model.model.forward_features = orig_forward_features
+
+    feats = out[adaptor_name].features
+    if return_fmt == "NLC":
+        return feats.contiguous()
+    if return_fmt != "NCHW":
+        raise ValueError(f"return_fmt must be 'NCHW' or 'NLC', got {return_fmt!r}")
+    if feats.dim() == 3:
+        patch = int(radio_model.patch_size)
+        feats = rearrange(feats, "b (h w) d -> b d h w", h=h // patch, w=w // patch)
+    return feats.contiguous()

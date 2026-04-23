@@ -139,43 +139,10 @@ def apply_sam3_adaptor(
     input_hw: tuple[int, int],
     device: str,
 ) -> torch.Tensor:
-    """Run RADIO with its trunk bypassed — only the sam3 adaptor MLP runs.
-
-    Returns (1, 1024, 72, 72) — the input SAM3's neck expects.
-    """
-    assert "sam3" in radio_model.adaptors, \
-        "RADIO must be loaded with adaptor_names=['sam3']"
-    cached_tokens = cached_tokens.to(device=device)
-
-    # Monkey-patch the trunk's forward_features to return our cached tensor.
-    # `_extract_final` expects the dtype to match the conditioner output, so
-    # we match the model's parameter dtype at run time.
-    orig_forward_features = radio_model.model.forward_features
-    param_dtype = next(radio_model.model.parameters()).dtype
-
-    def patched_forward_features(self, x):  # noqa: ARG001
-        return cached_tokens.to(dtype=param_dtype)
-
-    radio_model.model.forward_features = types.MethodType(patched_forward_features, radio_model.model)
-
-    try:
-        # Dummy image with correct spatial shape — the adaptor at upsample_factor=1
-        # ignores pixel values, but _extract_final reads x.shape for grid math
-        # and passes x as AdaptorInput.images.
-        h, w = input_hw
-        dummy = torch.zeros(1, 3, h, w, device=device, dtype=torch.float32)
-        with torch.inference_mode(), torch.autocast(device_type="cuda", dtype=torch.bfloat16):
-            out = radio_model(dummy)
-    finally:
-        radio_model.model.forward_features = orig_forward_features
-
-    feats = out["sam3"].features                 # (1, T, 1024) or already NCHW
-    if feats.dim() == 3:
-        patch = int(radio_model.patch_size)
-        grid_h = h // patch
-        grid_w = w // patch
-        feats = rearrange(feats, "b (h w) d -> b d h w", h=grid_h, w=grid_w)
-    return feats.contiguous()
+    """Thin wrapper around `radiov4.model.adaptors.apply_adaptor` for the
+    sam3 adaptor. Returns (1, 1024, 72, 72) — the input SAM3's neck expects."""
+    from radiov4.model.adaptors import apply_adaptor  # local import to avoid cycles at module load
+    return apply_adaptor(radio_model, cached_tokens, input_hw, "sam3", device=device, return_fmt="NCHW")
 
 
 class CachedTrunk(torch.nn.Module):
