@@ -124,7 +124,7 @@ import sam3
 from sam3 import build_sam3_image_model
 from sam3.sam3_radio_utils import create_sam3_radio_processor
 
-from radiov4.model.adaptors import build_radio_with_adaptors
+from radiov4.model.adaptors import build_radio
 from radiov4.viz import _font
 
 _COLORS = [
@@ -306,7 +306,7 @@ def main() -> None:
 
     # Load RADIO with sam3 adaptor, then run JUST the adaptor via trunk bypass.
     print(f"[segment] loading RADIO (for sam3 adaptor)...")
-    radio = build_radio_with_adaptors(size=blob["radio_size"], adaptors=["sam3"], device=args.device)
+    radio = build_radio(size=blob["radio_size"], adaptors=["sam3"], device=args.device)
     sam3_feats = apply_sam3_adaptor(radio, cached, (in_h, in_w), args.device)
     print(f"[segment] sam3-adaptor features: {tuple(sam3_feats.shape)}")
 

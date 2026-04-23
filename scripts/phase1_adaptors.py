@@ -18,7 +18,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from radiov4.model.adaptors import C_RADIOV4_ADAPTORS, build_radio_with_adaptors
+from radiov4.model.adaptors import C_RADIOV4_ADAPTORS, build_radio
 from radiov4.model.preprocessing import (
     load_image,
     prepare_pixel_values,
@@ -57,7 +57,7 @@ def main() -> None:
     print(f"[phase1] {len(frames)} frames, writing to {args.out_dir}")
 
     warnings.filterwarnings("ignore")
-    model = build_radio_with_adaptors(
+    model = build_radio(
         size="so400m", adaptors=C_RADIOV4_ADAPTORS, device=args.device,
     )
     patch = model.patch_size

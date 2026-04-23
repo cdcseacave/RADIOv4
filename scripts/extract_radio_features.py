@@ -68,7 +68,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "third_party" / "RADIO"))
 
-from radiov4.model.adaptors import build_radio_with_adaptors
+from radiov4.model.adaptors import build_radio
 
 # SAM3 + RADIO runs at 1152x1152 (vs SAM3-native 1008) so RADIO's 16-patch grid
 # lines up with SAM3's expected 72x72 neck input.
@@ -116,8 +116,8 @@ def main() -> None:
     out_path = args.out or args.image.with_suffix(".radio-backbone.pt")
 
     warnings.filterwarnings("ignore")
-    # No adaptors at extract time — trunk output alone is sufficient.
-    model = build_radio_with_adaptors(size=args.size, adaptors=[], device=args.device)
+    # Default (no adaptors) — trunk output alone is sufficient.
+    model = build_radio(size=args.size, device=args.device)
 
     pil = Image.open(args.image).convert("RGB")
     orig_size_wh = pil.size

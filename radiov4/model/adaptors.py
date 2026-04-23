@@ -33,12 +33,19 @@ def _radio_repo_root() -> Path:
     return root
 
 
-def build_radio_with_adaptors(
+def build_radio(
     size: str = "so400m",
-    adaptors: Iterable[str] = C_RADIOV4_ADAPTORS,
+    adaptors: Iterable[str] | None = None,
     device: str | torch.device = "cuda",
     vitdet_window_size: int | None = None,
 ):
+    """Load a C-RADIOv4 model via torch.hub.
+
+    adaptors:
+        None (default) — load the ViT trunk only, no adaptor MLPs.
+        Iterable of names — load the listed teacher adaptors. Pass
+        ``C_RADIOV4_ADAPTORS`` for all three (siglip2-g, dino_v3_7b, sam3).
+    """
     if size not in C_RADIOV4_VERSIONS:
         raise ValueError(f"Unknown size {size!r}; expected one of {list(C_RADIOV4_VERSIONS)}")
     repo = _radio_repo_root()
@@ -51,7 +58,7 @@ def build_radio_with_adaptors(
         "radio_model",
         source="local",
         version=C_RADIOV4_VERSIONS[size],
-        adaptor_names=list(adaptors),
+        adaptor_names=list(adaptors) if adaptors else [],
         vitdet_window_size=vitdet_window_size,
         progress=False,
         skip_validation=True,

@@ -17,7 +17,7 @@ Stages and I/O:
     ├──────────────────────────────────────────────────────────────────┤
     │ 2. sweep extract (RADIO backbone-only)                           │
     │    in  : frames (PIL images resized to R×R)                      │
-    │    op  : radio_bb = build_radio_with_adaptors(adaptors=[])       │
+    │    op  : radio_bb = build_radio(adaptors=[])       │
     │          for fp in frames:                                       │
     │              tokens[fp] = radio_bb.forward_features(...)         │
     │          del radio_bb                                            │
@@ -25,7 +25,7 @@ Stages and I/O:
     ├──────────────────────────────────────────────────────────────────┤
     │ 3. sweep sam3 adaptor (trunk bypassed)                           │
     │    in  : tokens (from stage 2)                                   │
-    │    op  : radio_ada = build_radio_with_adaptors(adaptors=['sam3'])│
+    │    op  : radio_ada = build_radio(adaptors=['sam3'])│
     │          for fp in frames:                                       │
     │              sam3_feats[fp] = apply_sam3_adaptor(tokens[fp], …)  │
     │          del radio_ada                                           │
@@ -79,7 +79,7 @@ import sam3
 from sam3 import build_sam3_image_model
 from sam3.sam3_radio_utils import create_sam3_radio_processor
 
-from radiov4.model.adaptors import build_radio_with_adaptors
+from radiov4.model.adaptors import build_radio
 from radiov4.viz import _font
 
 # Helpers from the script pair we just revised.
@@ -154,7 +154,7 @@ def main() -> None:
 
     # --- Step 1: cache backbone tokens per frame ---
     print("[phase5] loading RADIO (backbone-only)...")
-    radio = build_radio_with_adaptors(size="so400m", adaptors=[], device=args.device)
+    radio = build_radio(size="so400m", device=args.device)
     tokens: dict[Path, torch.Tensor] = {}
     pil_images: dict[Path, Image.Image] = {}
     for fp in frames:
@@ -168,7 +168,7 @@ def main() -> None:
 
     # --- Step 2: run sam3 adaptor per frame ---
     print("[phase5] loading RADIO (sam3 adaptor only — trunk will be bypassed)...")
-    radio_ada = build_radio_with_adaptors(size="so400m", adaptors=["sam3"], device=args.device)
+    radio_ada = build_radio(size="so400m", adaptors=["sam3"], device=args.device)
     sam3_feats: dict[Path, torch.Tensor] = {}
     for fp in frames:
         feats = apply_sam3_adaptor(

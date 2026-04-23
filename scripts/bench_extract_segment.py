@@ -30,7 +30,7 @@ import sam3
 from sam3 import build_sam3_image_model
 from sam3.sam3_radio_utils import create_sam3_radio_processor
 
-from radiov4.model.adaptors import build_radio_with_adaptors
+from radiov4.model.adaptors import build_radio
 sys.path.insert(0, str(_REPO / "scripts"))
 from segment_from_features import apply_sam3_adaptor, CachedTrunk  # noqa: E402
 
@@ -67,7 +67,7 @@ def main() -> None:
     print("\n=== CURRENT MODE: backbone-cache ===")
     print("[model loads]")
     _sync(); t0 = time.perf_counter()
-    radio_bb = build_radio_with_adaptors(size="so400m", adaptors=[], device=DEVICE)
+    radio_bb = build_radio(size="so400m", device=DEVICE)
     _sync(); load_radio_bb = time.perf_counter() - t0
     print(f"  load RADIO (backbone-only)                {load_radio_bb*1000:8.1f} ms")
 
@@ -84,7 +84,7 @@ def main() -> None:
 
     print("[segment — adaptor + SAM3 decoder]")
     _sync(); t0 = time.perf_counter()
-    radio_ada = build_radio_with_adaptors(size="so400m", adaptors=["sam3"], device=DEVICE)
+    radio_ada = build_radio(size="so400m", adaptors=["sam3"], device=DEVICE)
     _sync(); load_radio_ada = time.perf_counter() - t0
     print(f"  load RADIO (sam3 adaptor)                 {load_radio_ada*1000:8.1f} ms")
 
@@ -126,7 +126,7 @@ def main() -> None:
     print("\n=== PREVIOUS MODE: sam3-direct cache ===")
     print("[model loads]")
     _sync(); t0 = time.perf_counter()
-    radio_full = build_radio_with_adaptors(size="so400m", adaptors=["sam3"], device=DEVICE)
+    radio_full = build_radio(size="so400m", adaptors=["sam3"], device=DEVICE)
     _sync(); load_radio_full = time.perf_counter() - t0
     print(f"  load RADIO (sam3 adaptor, full)           {load_radio_full*1000:8.1f} ms")
 

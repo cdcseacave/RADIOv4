@@ -108,7 +108,7 @@ torch.hub.load('third_party/RADIO', 'radio_model', source='local',
 ```
 The `radio/` package inside the repo also holds the adaptor MLP definitions
 (`adaptor_mlp.py`, `adaptor_generic.py`) and the `RESOURCE_MAP` with pinned
-checkpoint URLs. Used transitively by `radiov4.model.adaptors.build_radio_with_adaptors`.
+checkpoint URLs. Used transitively by `radiov4.model.adaptors.build_radio`.
 
 ### `third_party/sam3-radio` — [mranzinger/sam3-radio](https://github.com/mranzinger/sam3-radio)
 **Why it's needed.** A fork of `facebookresearch/sam3` that adds

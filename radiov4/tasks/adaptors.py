@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from radiov4.model.adaptors import C_RADIOV4_ADAPTORS, build_radio_with_adaptors
+from radiov4.model.adaptors import C_RADIOV4_ADAPTORS, build_radio
 from radiov4.model.preprocessing import (
     load_image,
     prepare_pixel_values,
@@ -49,7 +49,7 @@ def run_adaptors_task(
 
     warnings.filterwarnings("ignore")
     adaptors = tuple(adaptors)
-    model = build_radio_with_adaptors(size=size, adaptors=adaptors, device=device)
+    model = build_radio(size=size, adaptors=adaptors, device=device)
     patch = model.patch_size
 
     amp = {"float32": torch.float32, "float16": torch.float16, "bfloat16": torch.bfloat16}[dtype]
